@@ -1,0 +1,11 @@
+{
+    "name": "word-battler-rpg",
+    "version": "1.0.0",
+    "description": "A turn-based word RPG",
+    "scripts": {
+        "test": "npx playwright test"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.40.0"
+    }
+}

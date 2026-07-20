@@ -44,7 +44,7 @@ describe('normalizeEntry', () => {
     test('accepts and normalises a valid entry', () => {
         const e = LB.normalizeEntry({ name: '  stu ', score: '150', level: '3' });
         assert.deepEqual({ name: e.name, score: e.score, level: e.level },
-            { name: 'stu', score: 150, level: 3 });
+            { name: 'STU', score: 150, level: 3 });
         assert.equal(typeof e.date, 'number');
     });
 
@@ -76,7 +76,7 @@ describe('mergeLeaderboard', () => {
     test('inserts the first entry', () => {
         const out = LB.mergeLeaderboard([], { name: 'Ada', score: 100, level: 1 });
         assert.equal(out.length, 1);
-        assert.equal(out[0].name, 'Ada');
+        assert.equal(out[0].name, 'ADA'); // uppercased
     });
 
     test('sorts descending by score', () => {
@@ -87,15 +87,13 @@ describe('mergeLeaderboard', () => {
         assert.deepEqual(list.map((e) => e.name), ['B', 'C', 'A']);
     });
 
-    test('keeps only the best score per name (case-insensitive)', () => {
+    test('allows multiple entries per name (arcade-style, no dedup)', () => {
         let list = LB.mergeLeaderboard([], { name: 'Stu', score: 100, level: 1 });
-        list = LB.mergeLeaderboard(list, { name: 'stu', score: 50, level: 1 }); // worse -> ignored
-        assert.equal(list.length, 1);
-        assert.equal(list[0].score, 100);
-
-        list = LB.mergeLeaderboard(list, { name: 'STU', score: 300, level: 3 }); // better -> replaces
-        assert.equal(list.length, 1);
-        assert.equal(list[0].score, 300);
+        list = LB.mergeLeaderboard(list, { name: 'stu', score: 50, level: 1 });
+        list = LB.mergeLeaderboard(list, { name: 'STU', score: 300, level: 3 });
+        assert.equal(list.length, 3); // all three kept
+        assert.deepEqual(list.map((e) => e.score), [300, 100, 50]); // sorted desc
+        assert.deepEqual(list.map((e) => e.name), ['STU', 'STU', 'STU']); // uppercased
     });
 
     test('caps the list at MAX_ENTRIES', () => {

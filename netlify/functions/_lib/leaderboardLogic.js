@@ -38,6 +38,8 @@
         if (!input || typeof input !== 'object') return null;
         var name = sanitizeName(input.name);
         if (!name) return null;
+        // Names are always stored/displayed UPPERCASE for a consistent board.
+        name = name.toUpperCase();
         var score = Math.floor(Number(input.score));
         if (!isFinite(score) || score < 0 || score > MAX_SCORE) return null;
         var level = Math.floor(Number(input.level));
@@ -56,27 +58,15 @@
     }
 
     /**
-     * Merge a new entry into the leaderboard.
-     *  - keeps only the BEST score per (case-insensitive) name -> "high score per user"
-     *  - sorts descending by score
-     *  - caps at MAX_ENTRIES
-     * Returns a NEW array; never mutates the input.
+     * Append a new entry to the leaderboard (arcade-style: each submission is
+     * its own row — a player CAN appear more than once). Sorts descending by
+     * score and caps at MAX_ENTRIES. Returns a NEW array; never mutates input.
      */
     function mergeLeaderboard(existing, entry) {
         var normalized = normalizeEntry(entry);
         var list = (Array.isArray(existing) ? existing : []).filter(isValidStored);
         if (!normalized) return sortByScoreDesc(list).slice(0, MAX_ENTRIES);
-
-        var idx = -1;
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].name.toUpperCase() === normalized.name.toUpperCase()) { idx = i; break; }
-        }
-        if (idx >= 0) {
-            if (normalized.score > list[idx].score) list[idx] = normalized;
-            // else: keep the existing (better) entry
-        } else {
-            list.push(normalized);
-        }
+        list.push(normalized);
         return sortByScoreDesc(list).slice(0, MAX_ENTRIES);
     }
 

@@ -107,7 +107,9 @@ database or account needed):
 
 - `POST /api/leaderboard` `{ name, score, level }` → stores the score, returns the top 20.
 - `GET /api/leaderboard` → returns the top 20.
-- Scores are kept as one JSON blob; **one row per player** (best score wins, case-insensitive name match).
+- Scores live in a single Netlify **site blob**, which **persists across deploys** — redeploying the site never clears the leaderboard.
+- Each submission is its own row (arcade-style — you can appear more than once), sorted by score (top 20 shown).
+- Names are **uppercased** on entry (e.g. `stuart` → `STUART`).
 - Names are sanitized server-side (HTML/script characters stripped, max 12 chars) and rendered as text by the UI — defense in depth against XSS.
 - `netlify.toml` maps `/api/leaderboard` → the function.
 

@@ -47,7 +47,7 @@ describe('leaderboard function', () => {
         const body = await res.json();
         assert.equal(body.ok, true);
         assert.equal(body.scores.length, 1);
-        assert.equal(body.scores[0].name, 'Ada');
+        assert.equal(body.scores[0].name, 'ADA'); // uppercased
     });
 
     test('POST persists across requests on the same store', async () => {
@@ -56,18 +56,19 @@ describe('leaderboard function', () => {
         await api.default(makeReq('POST', { name: 'Ada', score: 100, level: 1 }));
         const body = await (await api.default(makeReq('GET'))).json();
         assert.equal(body.scores.length, 1);
-        assert.equal(body.scores[0].name, 'Ada');
+        assert.equal(body.scores[0].name, 'ADA');
     });
 
-    test('keeps only the best score per name (case-insensitive)', async () => {
+    test('allows multiple entries per name (no dedup)', async () => {
         const store = makeMemoryStore();
         api._setStoreFactory(() => store);
         await api.default(makeReq('POST', { name: 'Stu', score: 50, level: 1 }));
         await api.default(makeReq('POST', { name: 'stu', score: 200, level: 3 }));
-        await api.default(makeReq('POST', { name: 'STU', score: 30, level: 1 })); // worse -> ignored
+        await api.default(makeReq('POST', { name: 'STU', score: 30, level: 1 }));
         const body = await (await api.default(makeReq('GET'))).json();
-        assert.equal(body.scores.length, 1);
-        assert.equal(body.scores[0].score, 200);
+        assert.equal(body.scores.length, 3); // all three kept
+        assert.deepEqual(body.scores.map((s) => s.name), ['STU', 'STU', 'STU']);
+        assert.deepEqual(body.scores.map((s) => s.score), [200, 50, 30]);
     });
 
     test('GET returns scores sorted by score descending', async () => {
@@ -107,7 +108,7 @@ describe('leaderboard function', () => {
         api._setStoreFactory(() => store);
         await api.default(makeReq('POST', { name: '<b>Evil</b>', score: 10, level: 1 }));
         const body = await (await api.default(makeReq('GET'))).json();
-        assert.equal(body.scores[0].name, 'bEvilb');
+        assert.equal(body.scores[0].name, 'BEVILB'); // sanitized + uppercased
     });
 
     test('unsupported method returns 405', async () => {

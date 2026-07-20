@@ -8,6 +8,16 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), microphone=(), camera=()"
 
+# Functions live in netlify/functions (default location, stated for clarity).
+[functions]
+  directory = "netlify/functions"
+
+# Friendly endpoint for the leaderboard function.
+[[redirects]]
+  from = "/api/leaderboard"
+  to = "/.netlify/functions/leaderboard"
+  status = 200
+
 # Cache the dictionary and immutable logic for a long time
 [[headers]]
   for = "/words.js"

@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Word Battler RPG</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="favicon.svg">
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1a1a1a">
@@ -29,6 +31,8 @@
                 </div>
                 <div class="level-info">
                     LVL <span id="level-display">1</span>
+                    <button id="leaderboard-btn" class="lb-open-btn" type="button"
+                            title="Leaderboard" aria-label="Open leaderboard">🏆</button>
                 </div>
             </div>
 
@@ -73,7 +77,24 @@
             <div class="modal">
                 <h2 id="modal-title">GAME OVER</h2>
                 <p id="modal-message">Score: 0</p>
-                <button id="restart-btn" type="button">RESTART</button>
+                <div id="submit-score-row" class="submit-row hidden">
+                    <input id="player-name" class="name-input" type="text" maxlength="12"
+                           placeholder="YOUR NAME" aria-label="Enter your name for the leaderboard" autocomplete="off">
+                    <button id="submit-score-btn" class="submit-btn" type="button">SUBMIT</button>
+                </div>
+                <div class="modal-buttons">
+                    <button id="view-leaderboard-btn" type="button">🏆 LEADERBOARD</button>
+                    <button id="restart-btn" type="button">RESTART</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Leaderboard Overlay -->
+        <div id="leaderboard-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+            <div class="modal lb-modal">
+                <h2 id="lb-title">🏆 LEADERBOARD</h2>
+                <ol id="leaderboard-list" class="lb-list" aria-live="polite"></ol>
+                <button id="lb-close-btn" type="button">CLOSE</button>
             </div>
         </div>
 
@@ -88,7 +109,9 @@
                     <li>Chain valid words for a <strong>🔥 COMBO</strong> bonus (up to +125%)!</li>
                     <li>Lucky hits land a <strong>💥 CRITICAL</strong> for double damage!</li>
                     <li>Beat a monster to <strong>LEVEL UP</strong>, heal, and get stronger.</li>
+                    <li>At game over, enter your name to join the <strong>🏆 LEADERBOARD</strong>.</li>
                     <li><strong>Keyboard:</strong> Tab to a letter, arrows to move, Enter to pick, Backspace to undo.</li>
+                    <li>Your progress is saved on this device — close the tab and come back later!</li>
                     <li>Stuck? Tap <strong>↻</strong> to reshuffle (it costs a turn).</li>
                 </ul>
                 <button id="start-game-btn" type="button">START BATTLE</button>
@@ -96,9 +119,10 @@
         </div>
     </div>
 
-    <!-- Order matters: dictionary, then logic, then the controller -->
+    <!-- Order matters: dictionary, logic, leaderboard client, then the controller -->
     <script src="words.js"></script>
     <script src="gameLogic.js"></script>
+    <script src="leaderboard.js"></script>
     <script src="game.js"></script>
 </body>
 

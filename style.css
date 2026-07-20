@@ -530,3 +530,90 @@ button:hover {
     #enemy-container, .combo { animation: none !important; }
     .damage-number, .encouragement, .toast { animation-duration: 0.4s !important; }
 }
+
+/* ---------- Leaderboard ---------- */
+.lb-open-btn {
+    background: transparent;
+    border: 1px solid var(--accent-color);
+    color: var(--accent-color);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    margin-left: 8px;
+    padding: 0;
+    vertical-align: middle;
+    transition: transform 0.1s, background 0.2s;
+}
+.lb-open-btn:hover { background: var(--accent-color); color: #000; }
+.lb-open-btn:active { transform: scale(0.9); }
+.lb-open-btn:focus-visible { outline: 3px solid var(--accent-color); outline-offset: 2px; }
+
+.lb-modal { min-width: 280px; max-width: 92%; }
+.lb-list {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 4px;
+    max-height: 50vh;
+    overflow-y: auto;
+    text-align: left;
+}
+.lb-row {
+    display: grid;
+    grid-template-columns: 44px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 1rem;
+}
+.lb-row.lb-first {
+    background: linear-gradient(90deg, rgba(255, 230, 0, 0.15), transparent);
+    border-color: var(--accent-color);
+}
+.lb-rank { color: var(--accent-color); font-weight: bold; }
+.lb-name { color: var(--primary-color); font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-score { color: var(--text-color); font-size: 0.85rem; white-space: nowrap; }
+.lb-empty, .lb-loading { padding: 18px 10px; color: #aaa; text-align: center; font-style: italic; }
+
+/* ---------- Game-over name entry ---------- */
+.submit-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    margin: 16px 0 4px;
+}
+.name-input {
+    flex: 1;
+    min-width: 0;
+    background: #0a0a12;
+    border: 2px solid var(--primary-color);
+    color: var(--primary-color);
+    font-family: var(--font-main);
+    font-size: 1rem;
+    padding: 8px 10px;
+    border-radius: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+.name-input::placeholder { color: #557; text-transform: none; }
+.name-input:focus { outline: none; box-shadow: 0 0 10px var(--primary-color); }
+.submit-btn {
+    margin-top: 0;
+    padding: 8px 14px;
+    font-size: 1rem;
+}
+.submit-btn:disabled { opacity: 0.6; cursor: progress; }
+
+.modal-buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.modal-buttons button { margin-top: 12px; flex: 1 1 auto; min-width: 120px; }
+#view-leaderboard-btn { border-color: var(--accent-color); color: var(--accent-color); }
+#view-leaderboard-btn:hover { background: var(--accent-color); color: #000; box-shadow: 0 0 15px var(--accent-color); }

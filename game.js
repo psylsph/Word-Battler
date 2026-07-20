@@ -1,8 +1,14 @@
 /*!
  * Word Battler RPG - UI / Controller layer
  * ------------------------------------------------------------------
- * Depends on: window.dictionary (words.js) and window.GameLogic (gameLogic.js)
- * All pure rules live in GameLogic; this file owns state, DOM and input.
+ * Depends on:
+ *   window.dictionary   (words.js)
+ *   window.GameLogic    (gameLogic.js)  - pure rules
+ *   window.Leaderboard  (leaderboard.js) - optional, fails gracefully
+ *
+ * Saves progress to localStorage so a closed tab/restart can be resumed,
+ * and (when online with the Netlify Function available) submits scores to
+ * the shared leaderboard.
  */
 (function () {
     'use strict';
@@ -12,6 +18,9 @@
     if (!window.dictionary) { console.error('dictionary not loaded'); return; }
 
     const isValidWord = L.createWordValidator(window.dictionary); // O(1) Set lookup
+
+    const SAVE_KEY = 'wordRpgSave';
+    const HIGHSCORE_KEY = 'wordRpgHighScore';
 
     // ---------- State ----------
     const initialState = function () {
@@ -30,6 +39,7 @@
             selectedIndices: [],
             isPlayerTurn: true,
             isGameOver: false,
+            submitted: false,
             enemy: L.enemyForLevel(1)
         };
     };
@@ -60,19 +70,61 @@
         helpOverlay: document.getElementById('help-overlay'),
         startGameBtn: document.getElementById('start-game-btn'),
         arena: document.getElementById('arena'),
-        flashLayer: document.getElementById('flash-layer')
+        flashLayer: document.getElementById('flash-layer'),
+        // leaderboard
+        leaderboardBtn: document.getElementById('leaderboard-btn'),
+        leaderboardOverlay: document.getElementById('leaderboard-overlay'),
+        leaderboardList: document.getElementById('leaderboard-list'),
+        lbCloseBtn: document.getElementById('lb-close-btn'),
+        viewLeaderboardBtn: document.getElementById('view-leaderboard-btn'),
+        submitScoreRow: document.getElementById('submit-score-row'),
+        playerName: document.getElementById('player-name'),
+        submitScoreBtn: document.getElementById('submit-score-btn')
     };
 
     // ---------- Persistence ----------
     function loadHighScore() {
         try {
-            return parseInt(localStorage.getItem('wordRpgHighScore'), 10) || 0;
+            return parseInt(localStorage.getItem(HIGHSCORE_KEY), 10) || 0;
         } catch (_) {
             return 0; // localStorage disabled (private mode etc.)
         }
     }
     function saveHighScore(v) {
-        try { localStorage.setItem('wordRpgHighScore', String(v)); } catch (_) { /* ignore */ }
+        try { localStorage.setItem(HIGHSCORE_KEY, String(v)); } catch (_) { /* ignore */ }
+    }
+
+    function snapshotState() {
+        return {
+            playerHP: state.playerHP,
+            maxPlayerHP: state.maxPlayerHP,
+            enemyHP: state.enemyHP,
+            maxEnemyHP: state.maxEnemyHP,
+            score: state.score,
+            level: state.level,
+            combo: state.combo,
+            bestCombo: state.bestCombo,
+            wordsMade: state.wordsMade,
+            highScore: state.highScore,
+            grid: state.grid,
+            enemy: state.enemy,
+            isGameOver: state.isGameOver,
+            submitted: state.submitted
+        };
+    }
+    function saveState() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshotState())); } catch (_) { /* ignore */ }
+    }
+    function loadSave() {
+        try {
+            const raw = localStorage.getItem(SAVE_KEY);
+            if (!raw) return null;
+            const s = JSON.parse(raw);
+            return s;
+        } catch (_) { return null; }
+    }
+    function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* ignore */ }
     }
 
     // ---------- Init ----------
@@ -80,10 +132,35 @@
         state = initialState();
         generateGrid();
         setEnemy(state.enemy);
+        state.submitted = false;
         updateUI();
         updateSelectionVisuals();
         els.uiOverlay.classList.add('hidden');
-        els.comboDisplay.classList.add('hidden');
+        els.leaderboardOverlay.classList.add('hidden');
+        toggleSubmitRow();
+        saveState();
+    }
+
+    /** Restore a saved game; returns true if a game was restored. */
+    function tryRestore() {
+        const s = loadSave();
+        if (!s || !Array.isArray(s.grid) || s.grid.length !== L.TOTAL_TILES) return false;
+        state = Object.assign(initialState(), s);
+        state.highScore = loadHighScore(); // highScore lives in its own key; never trust the snapshot copy
+        state.selectedIndices = [];
+        state.isPlayerTurn = true; // never resume a half-fired enemy turn
+        renderBoard();
+        setEnemy(state.enemy || L.enemyForLevel(state.level));
+        updateUI();
+        updateSelectionVisuals();
+        els.helpOverlay.classList.add('hidden'); // returning user skips the tutorial
+        if (state.isGameOver) {
+            els.uiOverlay.classList.remove('hidden');
+            toggleSubmitRow();
+        } else if (state.score > 0 || state.level > 1) {
+            showToast('Welcome back! Resumed at level ' + state.level, 'info');
+        }
+        return true;
     }
 
     function generateGrid() {
@@ -112,7 +189,6 @@
         els.enemyEmoji.style.color = enemy.color;
         els.enemyName.textContent = enemy.name;
         els.enemyName.style.color = enemy.color;
-        // Tint the legacy vector mask to match the enemy
         els.enemyVisual.style.filter = 'drop-shadow(0 0 10px ' + enemy.color + ')';
     }
 
@@ -148,6 +224,15 @@
             els.helpOverlay.classList.add('hidden');
         });
         els.reshuffleBtn.addEventListener('click', reshuffleBoard);
+
+        // Leaderboard
+        els.leaderboardBtn.addEventListener('click', function () { openLeaderboard(); });
+        els.viewLeaderboardBtn.addEventListener('click', function () { openLeaderboard(); });
+        els.lbCloseBtn.addEventListener('click', closeLeaderboard);
+        els.submitScoreBtn.addEventListener('click', submitScore);
+        els.playerName.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); submitScore(); }
+        });
     }
 
     // ---------- Selection (shared by mouse/touch/keyboard) ----------
@@ -202,7 +287,7 @@
     function handleEnd() {
         if (!isDragging) return;
         isDragging = false;
-        if (hasMoved) submitWord(); // drag-release submits; a pure tap stays open
+        if (hasMoved) submitWord();
     }
 
     function handleDrag(e) {
@@ -215,14 +300,12 @@
         const sel = state.selectedIndices;
 
         if (sel.indexOf(index) === -1) {
-            // extend into an adjacent tile
             if (sel.length === 0 || L.isAdjacent(sel[sel.length - 1], index)) {
                 sel.push(index);
                 updateSelectionVisuals();
                 hasMoved = true;
             }
         } else if (sel.length > 1 && index === sel[sel.length - 2]) {
-            // backtrack: drag back over the previous tile to undo
             sel.pop();
             updateSelectionVisuals();
             hasMoved = true;
@@ -279,6 +362,7 @@
         clearSelection();
         showToast('Board Reshuffled!', 'info');
         setTimeout(enemyTurn, 500);
+        saveState();
     }
 
     // ---------- Visuals ----------
@@ -327,6 +411,7 @@
 
         clearSelection();
         updateUI();
+        saveState();
     }
 
     function replaceUsedTiles() {
@@ -378,6 +463,7 @@
             } else {
                 state.isPlayerTurn = true;
             }
+            saveState();
         }, 300);
     }
 
@@ -398,6 +484,7 @@
         animateDamage(heal, 'heal');
         updateUI();
         state.isPlayerTurn = true;
+        saveState();
     }
 
     function handleGameOver() {
@@ -413,6 +500,100 @@
             'Top Combo: x' + state.bestCombo + '<br>' +
             '<span class="modal-flavour">' + L.gameOverLine() + '</span>';
         els.uiOverlay.classList.remove('hidden');
+        toggleSubmitRow();
+        saveState();
+    }
+
+    function toggleSubmitRow() {
+        const canSubmit = state.score > 0 && !state.submitted;
+        els.submitScoreRow.classList.toggle('hidden', !canSubmit);
+        if (canSubmit) {
+            els.playerName.value = '';
+            setTimeout(function () { els.playerName.focus(); }, 50);
+        }
+    }
+
+    // ---------- Leaderboard UI ----------
+    async function openLeaderboard(optScores) {
+        els.leaderboardOverlay.classList.remove('hidden');
+        els.leaderboardList.textContent = '';
+        const loading = document.createElement('li');
+        loading.className = 'lb-loading';
+        loading.textContent = 'Loading…';
+        els.leaderboardList.appendChild(loading);
+
+        let scores = optScores;
+        try {
+            if (!scores && window.Leaderboard) scores = await window.Leaderboard.fetchTop();
+            renderLeaderboard(scores);
+        } catch (e) {
+            renderLeaderboard(null); // shows "unavailable"
+        }
+    }
+
+    function closeLeaderboard() {
+        els.leaderboardOverlay.classList.add('hidden');
+    }
+
+    function renderLeaderboard(scores) {
+        els.leaderboardList.textContent = '';
+        const arr = Array.isArray(scores) ? scores.slice(0, 20) : [];
+        if (!arr.length) {
+            const li = document.createElement('li');
+            li.className = 'lb-empty';
+            li.textContent = Array.isArray(scores)
+                ? 'No scores yet — be the first!'
+                : 'Leaderboard unavailable (play online to sync).';
+            els.leaderboardList.appendChild(li);
+            return;
+        }
+        arr.forEach(function (s, i) {
+            const li = document.createElement('li');
+            li.className = 'lb-row' + (i === 0 ? ' lb-first' : '');
+            const rank = document.createElement('span');
+            rank.className = 'lb-rank';
+            rank.textContent = '#' + (i + 1);
+            const nm = document.createElement('span');
+            nm.className = 'lb-name';
+            nm.textContent = s.name;
+            const sc = document.createElement('span');
+            sc.className = 'lb-score';
+            sc.textContent = s.score + '  ·  L' + s.level;
+            li.append(rank, nm, sc);
+            els.leaderboardList.appendChild(li);
+        });
+    }
+
+    async function submitScore() {
+        if (state.submitted) return;
+        if (!window.Leaderboard) { showToast('Leaderboard not available', 'error'); return; }
+        const name = els.playerName.value;
+        if (!window.Leaderboard.isValidName(name)) {
+            showToast('Enter your name first!', 'error');
+            els.playerName.focus();
+            return;
+        }
+        els.submitScoreBtn.disabled = true;
+        const oldLabel = els.submitScoreBtn.textContent;
+        els.submitScoreBtn.textContent = '…';
+        try {
+            const data = await window.Leaderboard.submit(name, state.score, state.level);
+            state.submitted = true;
+            toggleSubmitRow();
+            showToast('Score submitted! 🏆', 'combo');
+            const scores = (data && data.scores) ? data.scores : null;
+            if (!els.leaderboardOverlay.classList.contains('hidden')) {
+                renderLeaderboard(scores);
+            } else {
+                openLeaderboard(scores);
+            }
+            saveState();
+        } catch (e) {
+            showToast('Could not submit (offline?)', 'error');
+        } finally {
+            els.submitScoreBtn.disabled = false;
+            els.submitScoreBtn.textContent = oldLabel;
+        }
     }
 
     // ---------- UI updates ----------
@@ -451,7 +632,7 @@
             el.textContent = (crit ? '💥 ' : '') + '-' + amount;
             el.style.color = crit ? '#ffe600' : '#ff3333';
             el.style.left = '58%';
-        } else { // player
+        } else {
             el.textContent = '-' + amount;
             el.style.color = '#ff3333';
             el.style.left = '20%';
@@ -462,9 +643,9 @@
     }
 
     function flashEnemy(kind) {
-        els.enemyVisual.classList.add(kind === 'crit' ? 'crit-anim' : 'damage-anim');
-        els.enemyEmoji.classList.add(kind === 'crit' ? 'crit-anim' : 'damage-anim');
         const cls = kind === 'crit' ? 'crit-anim' : 'damage-anim';
+        els.enemyVisual.classList.add(cls);
+        els.enemyEmoji.classList.add(cls);
         setTimeout(function () {
             els.enemyVisual.classList.remove(cls);
             els.enemyEmoji.classList.remove(cls);
@@ -508,7 +689,7 @@
         showToast('🔥 ' + L.comboLine(combo) + ' (+' + Math.round((L.comboMultiplier(combo) - 1) * 100) + '%)', 'combo');
     }
 
-    // ---------- Test hooks (lets E2E tests drive deterministic scenarios) ----------
+    // ---------- Test hooks ----------
     window.WordBattler = {
         get state() { return state; },
         L: L,
@@ -521,6 +702,18 @@
         generateGrid: generateGrid,
         renderBoard: renderBoard,
         updateUI: updateUI,
+        initGame: initGame,
+        // persistence
+        saveState: saveState,
+        loadSave: loadSave,
+        clearSave: clearSave,
+        tryRestore: tryRestore,
+        SAVE_KEY: SAVE_KEY,
+        // leaderboard
+        openLeaderboard: openLeaderboard,
+        closeLeaderboard: closeLeaderboard,
+        submitScore: submitScore,
+        renderLeaderboard: renderLeaderboard,
         forceBoard: function (letters) {
             state.grid = letters.toUpperCase().split('');
             while (state.grid.length < L.TOTAL_TILES) state.grid.push(L.getRandomLetter());
@@ -530,13 +723,14 @@
         },
         forcePlayerHp: function (n) { state.playerHP = n; state.maxPlayerHP = Math.max(state.maxPlayerHP, n); updateUI(); },
         forceEnemyHp: function (n) { state.enemyHP = n; updateUI(); },
-        setPlayerTurn: function (b) { state.isPlayerTurn = !!b; },
-        initGame: initGame
+        setPlayerTurn: function (b) { state.isPlayerTurn = !!b; }
     };
 
     // ---------- Boot ----------
-    setupInput();   // bound exactly once
-    initGame();     // initial state + first board
+    setupInput();              // bound exactly once
+    if (!tryRestore()) {       // resume a saved game, or start fresh
+        initGame();
+    }
 
     // Service worker registration (moved out of inline script for strict CSP).
     if ('serviceWorker' in navigator &&

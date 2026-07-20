@@ -81,18 +81,40 @@ words.js        ~148k-word dictionary (window.dictionary global)
 gameLogic.js    PURE rules: adjacency, damage, combos, crits, scaling,
                 grid generation, word validation. No DOM. Unit-tested.
 game.js         UI/controller: state, DOM, input (mouse/touch/keyboard),
-                animations, persistence. Imports GameLogic.
+                animations, local save/resume, leaderboard integration.
 index.html      markup + ARIA
 style.css       cyberpunk theme + animations
 sw.js           service worker (versioned, network-first navigations)
+netlify/functions/
+  leaderboard.mjs      serverless API (GET top scores / POST submit)
+  _lib/leaderboardLogic.js  shared validation+merge rules (unit-tested)
 tests/
-  logic.test.js   node:test unit tests (71 tests)
-  game.spec.js    Playwright E2E tests (18 tests)
-  server.js       zero-dependency static dev server
+  logic.test.js               node:test unit tests for game rules
+  leaderboard.test.js         node:test unit tests for leaderboard rules
+  leaderboard-function.test.js node:test integration tests for the function
+  game.spec.js                Playwright E2E (gameplay)
+  persistence_leaderboard.spec.js  Playwright E2E (save/resume + leaderboard)
+  server.js                   zero-dependency static dev server
 ```
 
 Separating pure logic from the DOM is what makes the rules fast to unit-test
 without a browser.
+
+## 🏆 Leaderboard backend
+
+The shared leaderboard runs on **Netlify Functions + Netlify Blobs** (no external
+database or account needed):
+
+- `POST /api/leaderboard` `{ name, score, level }` → stores the score, returns the top 20.
+- `GET /api/leaderboard` → returns the top 20.
+- Scores are kept as one JSON blob; **one row per player** (best score wins, case-insensitive name match).
+- Names are sanitized server-side (HTML/script characters stripped, max 12 chars) and rendered as text by the UI — defense in depth against XSS.
+- `netlify.toml` maps `/api/leaderboard` → the function.
+
+To run the function locally you need the Netlify CLI (`netlify dev`); the plain
+`npm run serve` static server has no function runtime, so the leaderboard shows
+"unavailable" and the game stays fully playable. Local save/resume works
+everywhere (it only uses `localStorage`).
 
 ## ☁️ Deployment (Netlify)
 

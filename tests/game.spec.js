@@ -40,6 +40,13 @@ const playWord = (page, word) =>
 
 test.describe('Word Battler RPG', () => {
     test.beforeEach(async ({ page }) => {
+        // Disable the service worker in tests: a live SW would intercept XHR/fetch
+        // (e.g. /api/leaderboard) and bypass Playwright's request mocking.
+        await page.addInitScript(() => {
+            if (navigator.serviceWorker) {
+                navigator.serviceWorker.register = () => Promise.reject(new Error('SW disabled in tests'));
+            }
+        });
         await page.goto('/');
         await CLOSE_HELP(page);
     });
@@ -57,7 +64,8 @@ test.describe('Word Battler RPG', () => {
     });
 
     test('shows the help modal on first load and hides it on Start', async ({ page }) => {
-        // Fresh navigation: help should be visible.
+        // Simulate a brand-new user (no saved game) so the tutorial shows.
+        await page.evaluate(() => localStorage.clear());
         await page.goto('/');
         await expect(page.locator('#help-overlay')).toBeVisible();
         await page.locator('#start-game-btn').click();

@@ -476,6 +476,21 @@ button:hover {
     100% { opacity: 0; transform: translate(-50%, -70%); }
 }
 
+/* Leaderboard Overlay */
+#leaderboard-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.88);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    /* Above the game-over modal (100) so it opens on top of it. */
+    z-index: 160;
+}
+
 /* Help Modal Styles */
 #help-overlay {
     position: absolute;

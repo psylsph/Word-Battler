@@ -119,6 +119,38 @@ describe('Word Battler RPG — persistence & leaderboard', () => {
         await expect(page.locator('.lb-row').first()).toHaveClass(/lb-first/); // gold top row
     });
 
+    test('leaderboard opens as a real overlay on top of the game-over modal', async ({ page }) => {
+        await page.route('**/api/*', (route) => route.fulfill({
+            status: 200, contentType: 'application/json',
+            body: JSON.stringify({ scores: [{ name: 'ACE', score: 1, level: 1, date: 1 }] })
+        }));
+        // reach game over with a score
+        await page.evaluate(() => {
+            window.WordBattler.state.score = 50;
+            window.WordBattler.forcePlayerHp(1);
+            window.WordBattler.enemyTurn();
+        });
+        await expect(page.locator('#ui-overlay')).toBeVisible({ timeout: 5000 });
+
+        // Clicking LEADERBOARD from inside the game-over modal must open a real overlay...
+        await page.locator('#view-leaderboard-btn').click();
+        await expect(page.locator('#leaderboard-overlay')).toBeVisible();
+        const stacking = await page.evaluate(() => ({
+            pos: getComputedStyle(document.getElementById('leaderboard-overlay')).position,
+            lbZ: parseInt(getComputedStyle(document.getElementById('leaderboard-overlay')).zIndex, 10),
+            uiZ: parseInt(getComputedStyle(document.getElementById('ui-overlay')).zIndex, 10)
+        }));
+        expect(stacking.pos).toBe('absolute');
+        expect(stacking.lbZ).toBeGreaterThan(stacking.uiZ); // above the game-over modal
+
+        // ...and after closing it, name entry on the game-over modal must work.
+        await page.locator('#lb-close-btn').click();
+        await expect(page.locator('#leaderboard-overlay')).toHaveClass(/hidden/);
+        await expect(page.locator('#submit-score-row')).toBeVisible();
+        await page.locator('#player-name').fill('STU');
+        await expect(page.locator('#player-name')).toHaveValue('STU');
+    });
+
     test('close button hides the leaderboard', async ({ page }) => {
         await page.route('**/api/leaderboard', (route) => route.fulfill({
             status: 200, contentType: 'application/json', body: '{"scores":[]}'

@@ -743,5 +743,17 @@
                 .then(function () { console.log('SW registered'); })
                 .catch(function (err) { console.log('SW registration failed', err); });
         });
+        // When a NEW service worker takes over (an update shipped), reload once
+        // so the page runs the latest cached assets. Only added when a SW is
+        // already controlling the page, so it never fires on a first visit.
+        // Safe because the game autosaves and resumes on reload.
+        if (navigator.serviceWorker.controller) {
+            var refreshing = false;
+            navigator.serviceWorker.addEventListener('controllerchange', function () {
+                if (refreshing) return;
+                refreshing = true;
+                window.location.reload();
+            });
+        }
     }
 })();

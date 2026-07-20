@@ -5,7 +5,7 @@
  *   - Static assets:        cache-first (fall back to network)
  * Bump CACHE_NAME on every release so the activate step purges old caches.
  */
-const CACHE_NAME = 'word-rpg-v4';
+const CACHE_NAME = 'word-rpg-v5';
 const ASSETS = [
     './',
     './index.html',

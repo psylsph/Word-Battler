@@ -1,63 +1,116 @@
-# Word Battler RPG
+# 🎮 Word Battler RPG
 
-A Cyberpunk-themed, turn-based Word RPG where you battle enemies by forming words from a 4x4 grid. Built with Vanilla JavaScript, HTML, and CSS.
+A **cyberpunk, turn-based word RPG** for kids and young adults. Spell words from a
+4×4 grid to attack glitchy monsters, chain **combos**, land **critical hits**,
+level up, and get stronger. Built with vanilla JavaScript, HTML and CSS — no
+build step required.
 
-![Game Screenshot](https://via.placeholder.com/600x400?text=Word+Battler+RPG)
+![Word Battler RPG](https://via.placeholder.com/600x400?text=Word+Battler+RPG)
 
-## Features
-- **Turn-Based Combat**: Form words to deal damage. Longer words = more damage!
-- **Progression System**: Defeat enemies to level up and face tougher opponents.
-- **Cyberpunk Aesthetic**: Neon visuals, dark mode, and smooth animations.
-- **PWA Support**: Installable on mobile devices with offline capabilities.
-- **Massive Dictionary**: Includes ~148,000 valid English words.
-- **Responsive Design**: Works perfectly on mobile and desktop.
+## ✨ Features
 
-## How to Play
-1.  **Swipe** across letters or **Tap** them one-by-one to form a word.
-2.  **Tap the last letter again** (or the word display) to submit your attack.
-3.  Defeat the enemy before your HP runs out.
-4.  Use the **Reshuffle (↻)** button if you get stuck (Costs a turn!).
+- **Turn-Based Combat** — form words to deal damage. Longer words hit harder.
+- **🔥 Combos** — consecutive valid words stack a damage bonus (up to **+125%**). Miss a word and the streak resets!
+- **💥 Critical Hits** — 15% chance to land a **double-damage** crit with juicy feedback.
+- **📈 Progression** — defeat a monster to **level up**: your max HP and damage grow, you heal, and a tougher foe appears.
+- **👾 Enemy Variety** — 10 themed monsters (Glitch Bug, Pixel Goblin, Null Dragon, Virus Slime, …) with emojis and colours.
+- **⌨️ Fully Playable with Keyboard** — Tab to a tile, arrows to move, Enter to pick, Backspace to undo, Esc to clear. Great for accessibility.
+- **♿ Accessibility** — tiles are real buttons with ARIA labels, live HP/score announcements, visible focus rings, and `prefers-reduced-motion` support.
+- **📱 PWA** — installable on mobile, works offline (network-first HTML so updates ship fast).
+- **📚 Huge Dictionary** — ~148,000 valid English words, O(1) lookup via a `Set`.
+- **📱 Responsive** — looks great on phones and desktops.
 
-## Local Development
-This game requires a local server to run correctly (due to security restrictions with loading the dictionary file).
+## 🕹️ How to Play
 
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/yourusername/word-battler.git
-    cd word-battler
-    ```
+1. **Swipe** across letters, or **tap** them one-by-one.
+2. **Tap the last letter again** (or the word) to **submit your attack**.
+3. Longer words = **more damage**. Chain words for **combos**.
+4. Beat the monster before your HP runs out. Each victory **levels you up**.
+5. Stuck? Tap **↻** to reshuffle the board (it costs a turn).
+6. **Keyboard:** `Tab` to focus a letter, `Arrow keys` to move, `Enter` to select, `Backspace` to undo, `Esc` to clear.
 
-2.  **Run a local server**:
-    *   **Python**: `python3 -m http.server 8080`
-    *   **Node.js**: `npx http-server`
-    *   **VS Code**: Use the "Live Server" extension.
+## 🚀 Local Development
 
-3.  **Open in Browser**:
-    Go to `http://localhost:8080`
+A local server is needed (browsers block the dictionary file over `file://`).
 
-## Testing
-Run the automated Playwright tests:
 ```bash
-npm install
-npx playwright test
+# zero-dependency dev server (Node)
+npm run serve
+# …or: python3 -m http.server 8080
 ```
 
-## Deployment (Netlify)
+Then open <http://localhost:8080>.
 
-### Option 1: Drag & Drop (Easiest)
-1.  Log in to [Netlify](https://www.netlify.com/).
-2.  Go to your **Sites** dashboard.
-3.  Drag your entire project folder (`Word-Battler`) into the "Drag and drop your site output folder here" area.
-4.  Your game is live!
+## 🧪 Testing
 
-### Option 2: Git Integration (Recommended)
-1.  Push this code to GitHub/GitLab/Bitbucket.
-2.  Log in to Netlify and click **"Add new site"** -> **"Import an existing project"**.
-3.  Select your repository.
-4.  **Build Settings**:
-    *   **Build Command**: (Leave empty)
-    *   **Publish Directory**: `.` (Current directory)
-5.  Click **Deploy**.
+The project has two test suites — **89 tests total**, all passing.
 
-### Netlify Configuration (`netlify.toml`)
-A `netlify.toml` file is included to ensure correct caching headers for the PWA and dictionary.
+### Unit tests (pure game logic) — zero dependencies
+
+Run with Node's built-in test runner (`node:test`):
+
+```bash
+npm run test:unit
+```
+
+These cover adjacency, word validation, the damage/combo/crit model, enemy & player
+scaling, grid generation (including the vowel guarantee), the seeded RNG, and more.
+
+### End-to-end tests (Playwright)
+
+```bash
+npm install
+npx playwright install chromium   # one-time browser download
+npm run test:e2e
+```
+
+The Playwright config auto-starts the dev server, so no manual setup is needed.
+These tests drive the real UI: tile selection, combat, combos, reshuffle-costs-a-turn,
+level-ups, game-over, high-score persistence, and keyboard play.
+
+### Run everything
+
+```bash
+npm test
+```
+
+## 🏗️ Architecture
+
+```text
+words.js        ~148k-word dictionary (window.dictionary global)
+gameLogic.js    PURE rules: adjacency, damage, combos, crits, scaling,
+                grid generation, word validation. No DOM. Unit-tested.
+game.js         UI/controller: state, DOM, input (mouse/touch/keyboard),
+                animations, persistence. Imports GameLogic.
+index.html      markup + ARIA
+style.css       cyberpunk theme + animations
+sw.js           service worker (versioned, network-first navigations)
+tests/
+  logic.test.js   node:test unit tests (71 tests)
+  game.spec.js    Playwright E2E tests (18 tests)
+  server.js       zero-dependency static dev server
+```
+
+Separating pure logic from the DOM is what makes the rules fast to unit-test
+without a browser.
+
+## ☁️ Deployment (Netlify)
+
+### Option 1 — Drag & Drop
+
+1. Log in to [Netlify](https://www.netlify.com/).
+2. Drag the project folder into the Sites dashboard.
+
+### Option 2 — Git (recommended)
+
+1. Push this repo to GitHub/GitLab/Bitbucket.
+2. In Netlify: **Add new site → Import an existing project**.
+3. Build settings:
+   - **Build command:** *(leave empty)*
+   - **Publish directory:** `.`
+4. Deploy. `netlify.toml` already configures security headers (CSP, `nosniff`,
+   frame-ancestors) and sensible caching for the dictionary and service worker.
+
+## 📄 License
+
+MIT

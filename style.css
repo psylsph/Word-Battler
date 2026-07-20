@@ -14,8 +14,13 @@
 
 * {
     box-sizing: border-box;
-    user-select: none;
+    /* Allow selection nothing by default to feel game-like, but keep zoom available */
     -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Only the board blocks native touch gestures (we draw our own) */
+#board, #board .tile {
     touch-action: none;
 }
 
@@ -40,6 +45,28 @@ body {
     position: relative;
     border-left: 1px solid #333;
     border-right: 1px solid #333;
+}
+
+/* Full-screen flash layer (hits / level-ups) */
+#flash-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 90;
+    opacity: 0;
+}
+#flash-layer.hit-flash {
+    background: radial-gradient(circle, rgba(255, 0, 85, 0.35), transparent 70%);
+    animation: flashOnce 0.2s ease-out;
+}
+#flash-layer.level-flash {
+    background: radial-gradient(circle, rgba(0, 243, 255, 0.4), transparent 70%);
+    animation: flashOnce 0.5s ease-out;
+}
+@keyframes flashOnce {
+    0% { opacity: 0; }
+    30% { opacity: 1; }
+    100% { opacity: 0; }
 }
 
 /* ARENA (Top Half) */
@@ -68,10 +95,13 @@ body {
     border: 1px solid #555;
     margin: 0 5px;
     position: relative;
+    border-radius: 2px;
+    overflow: hidden;
 }
 
 .hp-bar {
     height: 100%;
+    width: 100%; /* default full; JS sets actual width */
     background: var(--hp-player);
     transition: width 0.3s ease;
     box-shadow: 0 0 5px var(--hp-player);
@@ -95,19 +125,35 @@ body {
     flex-direction: column;
     align-items: center;
     animation: float 3s ease-in-out infinite;
+    text-align: center;
+}
+
+#enemy-emoji {
+    font-size: 4rem;
+    line-height: 1;
+    filter: drop-shadow(0 0 12px currentColor);
+    transition: transform 0.1s;
 }
 
 #enemy-visual {
     width: 120px;
-    height: 120px;
+    height: 90px;
+    margin-top: -10px;
     background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 20 L80 40 L80 80 L20 80 L20 40 Z" fill="none" stroke="%23ff0055" stroke-width="2"/><circle cx="35" cy="50" r="5" fill="%23ff0055"/><circle cx="65" cy="50" r="5" fill="%23ff0055"/><path d="M30 70 Q50 80 70 70" stroke="%23ff0055" fill="none" stroke-width="2"/></svg>') no-repeat center;
     background-size: contain;
-    filter: drop-shadow(0 0 10px var(--secondary-color));
-    transition: transform 0.1s;
+    transition: transform 0.1s, filter 0.2s;
+}
+
+#enemy-name {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-shadow: 0 0 6px currentColor;
 }
 
 .enemy-stats {
-    margin-top: 10px;
+    margin-top: 8px;
     text-align: center;
     font-size: 0.8rem;
 }
@@ -120,9 +166,36 @@ body {
     margin-top: auto;
 }
 
+.best-display {
+    margin-left: 12px;
+    color: #aaa;
+    font-size: 0.9rem;
+    text-shadow: none;
+}
+
+/* Combo banner */
+.combo {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, var(--secondary-color), var(--accent-color));
+    color: #000;
+    font-weight: bold;
+    padding: 4px 14px;
+    border-radius: 20px;
+    z-index: 50;
+    animation: comboPulse 0.6s ease-in-out infinite alternate;
+    box-shadow: 0 0 14px var(--accent-color);
+}
+@keyframes comboPulse {
+    from { transform: translateX(-50%) scale(1); }
+    to   { transform: translateX(-50%) scale(1.08); }
+}
+
 /* BOARD (Bottom Half) */
 #board-container {
-    height: 50vh; /* Fixed height for the board area */
+    height: 50vh;
     background: #111;
     display: flex;
     flex-direction: column;
@@ -131,8 +204,18 @@ body {
     box-shadow: 0 -5px 20px rgba(0, 243, 255, 0.1);
 }
 
-#current-word-display {
-    height: 40px;
+.controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 0 6px;
+}
+
+.word-btn {
+    flex: 1;
+    height: 44px;
+    min-width: 0;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -141,7 +224,10 @@ body {
     text-transform: uppercase;
     letter-spacing: 2px;
     text-shadow: 0 0 10px var(--primary-color);
-    margin-bottom: 10px;
+    background: transparent;
+    border: 1px dashed transparent;
+    cursor: pointer;
+    font-family: var(--font-main);
 }
 
 #board {
@@ -164,8 +250,10 @@ body {
     font-weight: bold;
     color: #888;
     cursor: pointer;
-    transition: all 0.1s;
+    transition: transform 0.1s, box-shadow 0.1s, color 0.1s, border-color 0.1s;
     position: relative;
+    font-family: var(--font-main);
+    padding: 0;
 }
 
 .tile.selected {
@@ -180,6 +268,15 @@ body {
     border-color: var(--hp-player);
     color: var(--hp-player);
     box-shadow: 0 0 15px var(--hp-player);
+}
+
+/* Visible keyboard focus for accessibility */
+.tile:focus-visible,
+.word-btn:focus-visible,
+.small-btn:focus-visible,
+.modal button:focus-visible {
+    outline: 3px solid var(--accent-color);
+    outline-offset: 2px;
 }
 
 /* UI OVERLAY */
@@ -208,6 +305,7 @@ body {
     border-radius: 8px;
     box-shadow: 0 0 20px var(--secondary-color);
     animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    max-width: 90%;
 }
 
 #modal-title {
@@ -215,6 +313,17 @@ body {
     margin-top: 0;
     font-size: 2rem;
     text-shadow: 0 0 10px var(--secondary-color);
+}
+
+#modal-message {
+    line-height: 1.6;
+}
+
+.modal-flavour {
+    display: block;
+    margin-top: 10px;
+    color: var(--primary-color);
+    font-size: 0.95rem;
 }
 
 button {
@@ -226,7 +335,7 @@ button {
     font-family: var(--font-main);
     cursor: pointer;
     margin-top: 20px;
-    transition: all 0.2s;
+    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
 }
 
 button:hover {
@@ -276,6 +385,17 @@ button:hover {
     50% { filter: sepia(1) hue-rotate(-50deg) saturate(5); }
 }
 
+/* Critical hit: big golden flash + zoom */
+.crit-anim {
+    animation: critFlash 0.5s;
+}
+@keyframes critFlash {
+    0% { transform: scale(1); filter: none; }
+    30% { transform: scale(1.35) rotate(-3deg); filter: drop-shadow(0 0 20px var(--accent-color)) brightness(1.6); }
+    60% { transform: scale(1.1) rotate(3deg); }
+    100% { transform: scale(1); filter: none; }
+}
+
 .damage-number {
     position: absolute;
     color: #fff;
@@ -286,19 +406,50 @@ button:hover {
     animation: floatUp 1s forwards;
 }
 
+.damage-number.crit {
+    font-size: 2.8rem;
+    text-shadow: 0 0 8px var(--accent-color), 0 0 5px #000;
+    animation: critFloatUp 1s forwards;
+}
+
 @keyframes floatUp {
     0% { transform: translateY(0) scale(1); opacity: 1; }
     100% { transform: translateY(-50px) scale(1.5); opacity: 0; }
 }
+@keyframes critFloatUp {
+    0% { transform: translateY(0) scale(0.8) rotate(-5deg); opacity: 0; }
+    20% { transform: translateY(-10px) scale(1.6) rotate(2deg); opacity: 1; }
+    100% { transform: translateY(-60px) scale(1.4); opacity: 0; }
+}
 
-/* Toast Notification */
+/* Encouragement popups ("AWESOME!", "CRITICAL HIT!") */
+.encouragement {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 1.6rem;
+    font-weight: bold;
+    color: var(--accent-color);
+    text-shadow: 0 0 10px var(--accent-color), 0 2px 0 #000;
+    pointer-events: none;
+    white-space: nowrap;
+    animation: encouragementPop 0.9s ease-out forwards;
+    z-index: 60;
+}
+@keyframes encouragementPop {
+    0% { transform: translate(-50%, 10px) scale(0.5); opacity: 0; }
+    25% { transform: translate(-50%, 0) scale(1.2); opacity: 1; }
+    70% { transform: translate(-50%, -10px) scale(1); opacity: 1; }
+    100% { transform: translate(-50%, -30px) scale(1); opacity: 0; }
+}
+
+/* Toast notification (single-slot, never overlaps) */
 .toast {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(255, 0, 85, 0.9);
-    color: white;
     padding: 10px 20px;
     border-radius: 20px;
     font-weight: bold;
@@ -307,6 +458,15 @@ button:hover {
     z-index: 200;
     border: 1px solid #fff;
     text-shadow: 0 1px 2px black;
+    text-align: center;
+    max-width: 80%;
+}
+.toast.info { background: rgba(0, 243, 255, 0.9); color: #001016; }
+.toast.error { background: rgba(255, 0, 85, 0.9); color: #fff; }
+.toast.combo {
+    background: linear-gradient(90deg, var(--secondary-color), var(--accent-color));
+    color: #000;
+    text-shadow: none;
 }
 
 @keyframes fadeUp {
@@ -341,26 +501,13 @@ button:hover {
     margin-bottom: 10px;
 }
 
-/* Controls Bar */
-.controls-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-    padding: 0 10px;
-}
-
-#current-word-display {
-    flex: 1;
-    margin-bottom: 0; /* Override previous margin */
-}
-
+/* Reshuffle button */
 .small-btn {
     background: transparent;
     border: 1px solid var(--secondary-color);
     color: var(--secondary-color);
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     font-size: 1.5rem;
     display: flex;
@@ -368,11 +515,18 @@ button:hover {
     align-items: center;
     cursor: pointer;
     margin-left: 10px;
-    transition: all 0.2s;
+    transition: transform 0.1s, background 0.2s, color 0.2s;
+    padding: 0;
 }
 
 .small-btn:active {
     transform: scale(0.9);
     background: var(--secondary-color);
     color: #000;
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    #enemy-container, .combo { animation: none !important; }
+    .damage-number, .encouragement, .toast { animation-duration: 0.4s !important; }
 }

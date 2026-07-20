@@ -1,10 +1,15 @@
 {
     "name": "word-battler-rpg",
-    "version": "1.0.0",
-    "description": "A turn-based word RPG",
+    "version": "2.0.0",
+    "description": "A cyberpunk turn-based word RPG for kids and young adults. Spell words, chain combos, battle glitchy monsters!",
     "scripts": {
-        "test": "npx playwright test"
+        "serve": "node tests/server.js",
+        "test:unit": "node --test tests/logic.test.js",
+        "test:e2e": "npx playwright test",
+        "test": "node --test tests/logic.test.js && npx playwright test"
     },
+    "keywords": ["game", "word", "rpg", "pwa", "education", "kids"],
+    "license": "MIT",
     "devDependencies": {
         "@playwright/test": "^1.40.0"
     }

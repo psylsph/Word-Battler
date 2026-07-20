@@ -1,418 +1,550 @@
-// Dictionary is loaded from words.js as a global window.dictionary
-const dictionary = window.dictionary;
+/*!
+ * Word Battler RPG - UI / Controller layer
+ * ------------------------------------------------------------------
+ * Depends on: window.dictionary (words.js) and window.GameLogic (gameLogic.js)
+ * All pure rules live in GameLogic; this file owns state, DOM and input.
+ */
+(function () {
+    'use strict';
 
-// --- Game Configuration ---
-const GRID_SIZE = 4;
-const MIN_WORD_LENGTH = 3;
-const LETTER_DISTRIBUTION = "EEEEEEEEEEEEAAAAAAAAAIIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUDDDDGGGBBCCMMPPFFHHVVWWYYKJXQZ";
+    const L = window.GameLogic;
+    if (!L) { console.error('GameLogic not loaded'); return; }
+    if (!window.dictionary) { console.error('dictionary not loaded'); return; }
 
-// --- State Management ---
-let state = {
-    playerHP: 100,
-    maxPlayerHP: 100,
-    enemyHP: 50,
-    maxEnemyHP: 50,
-    score: 0,
-    level: 1,
-    highScore: parseInt(localStorage.getItem('wordRpgHighScore')) || 0,
-    grid: [], // 1D array of 16 chars
-    selectedIndices: [], // Array of indices currently selected
-    isPlayerTurn: true,
-    isGameOver: false
-};
+    const isValidWord = L.createWordValidator(window.dictionary); // O(1) Set lookup
 
-// --- DOM Elements ---
-const els = {
-    playerHpBar: document.getElementById('player-hp-bar'),
-    playerHpText: document.getElementById('player-hp-text'),
-    enemyHpBar: document.getElementById('enemy-hp-bar'),
-    enemyHpText: document.getElementById('enemy-hp-text'),
-    levelDisplay: document.getElementById('level-display'),
-    scoreDisplay: document.getElementById('score-value'),
-    board: document.getElementById('board'),
-    currentWord: document.getElementById('current-word-display'),
-    enemyVisual: document.getElementById('enemy-visual'),
-    damageOverlay: document.getElementById('damage-overlay'),
-    uiOverlay: document.getElementById('ui-overlay'),
-    modalTitle: document.getElementById('modal-title'),
-    modalMessage: document.getElementById('modal-message'),
-    restartBtn: document.getElementById('restart-btn')
-};
+    // ---------- State ----------
+    const initialState = function () {
+        return {
+            playerHP: L.PLAYER_BASE_HP,
+            maxPlayerHP: L.PLAYER_BASE_HP,
+            enemyHP: L.ENEMY_BASE_HP,
+            maxEnemyHP: L.ENEMY_BASE_HP,
+            score: 0,
+            level: 1,
+            combo: 0,
+            bestCombo: 0,
+            wordsMade: 0,
+            highScore: loadHighScore(),
+            grid: [],
+            selectedIndices: [],
+            isPlayerTurn: true,
+            isGameOver: false,
+            enemy: L.enemyForLevel(1)
+        };
+    };
 
-// --- Initialization ---
-function initGame() {
-    state.playerHP = 100;
-    state.maxPlayerHP = 100;
-    state.enemyHP = 50;
-    state.maxEnemyHP = 50;
-    state.score = 0;
-    state.level = 1;
-    state.isGameOver = false;
-    state.isPlayerTurn = true;
+    let state = initialState();
 
-    updateUI();
-    generateGrid();
-    setupInput();
+    // ---------- DOM ----------
+    const els = {
+        playerHpBar: document.getElementById('player-hp-bar'),
+        playerHpText: document.getElementById('player-hp-text'),
+        enemyHpBar: document.getElementById('enemy-hp-bar'),
+        enemyHpText: document.getElementById('enemy-hp-text'),
+        levelDisplay: document.getElementById('level-display'),
+        scoreDisplay: document.getElementById('score-value'),
+        bestDisplay: document.getElementById('best-value'),
+        comboDisplay: document.getElementById('combo-display'),
+        board: document.getElementById('board'),
+        currentWord: document.getElementById('current-word-display'),
+        enemyEmoji: document.getElementById('enemy-emoji'),
+        enemyName: document.getElementById('enemy-name'),
+        enemyVisual: document.getElementById('enemy-visual'),
+        damageOverlay: document.getElementById('damage-overlay'),
+        uiOverlay: document.getElementById('ui-overlay'),
+        modalTitle: document.getElementById('modal-title'),
+        modalMessage: document.getElementById('modal-message'),
+        restartBtn: document.getElementById('restart-btn'),
+        reshuffleBtn: document.getElementById('reshuffle-btn'),
+        helpOverlay: document.getElementById('help-overlay'),
+        startGameBtn: document.getElementById('start-game-btn'),
+        arena: document.getElementById('arena'),
+        flashLayer: document.getElementById('flash-layer')
+    };
 
-    els.uiOverlay.classList.add('hidden');
-}
-
-// --- Grid Logic ---
-function generateGrid() {
-    state.grid = [];
-    for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
-        state.grid.push(getRandomLetter());
-    }
-    renderBoard();
-}
-
-function getRandomLetter() {
-    return LETTER_DISTRIBUTION[Math.floor(Math.random() * LETTER_DISTRIBUTION.length)];
-}
-
-function renderBoard() {
-    els.board.innerHTML = '';
-    state.grid.forEach((letter, index) => {
-        const tile = document.createElement('div');
-        tile.classList.add('tile');
-        tile.textContent = letter;
-        tile.dataset.index = index;
-        els.board.appendChild(tile);
-    });
-}
-
-// --- Input Handling ---
-let isDragging = false;
-let hasMoved = false; // Track if the user has dragged across tiles
-
-function setupInput() {
-    // Mouse Events
-    els.board.addEventListener('mousedown', handleStart);
-    document.addEventListener('mousemove', handleMove);
-    document.addEventListener('mouseup', handleEnd);
-
-    // Touch Events
-    els.board.addEventListener('touchstart', handleStart, { passive: false });
-    document.addEventListener('touchmove', handleMove, { passive: false });
-    document.addEventListener('touchend', handleEnd);
-
-    els.restartBtn.addEventListener('click', initGame);
-
-    // Allow clicking the word display to submit (accessibility/usability)
-    els.currentWord.addEventListener('click', () => {
-        if (state.selectedIndices.length > 0) submitWord();
-    });
-
-    // Help Modal
-    document.getElementById('start-game-btn').addEventListener('click', () => {
-        document.getElementById('help-overlay').classList.add('hidden');
-    });
-
-    // Reshuffle
-    document.getElementById('reshuffle-btn').addEventListener('click', reshuffleBoard);
-}
-
-function reshuffleBoard() {
-    if (!state.isPlayerTurn || state.isGameOver) return;
-
-    // Reshuffle costs a turn (Enemy attacks)
-    generateGrid();
-    state.selectedIndices = [];
-    updateSelectionVisuals();
-    els.currentWord.textContent = '';
-
-    showToast("Board Reshuffled!");
-
-    // Trigger enemy turn after a short delay to show the new board
-    setTimeout(() => {
-        showToast("Enemy Turn!");
-        enemyTurn();
-    }, 500);
-}
-
-function handleStart(e) {
-    if (!state.isPlayerTurn || state.isGameOver) return;
-
-    const tile = e.target.closest('.tile');
-    if (!tile) return;
-
-    e.preventDefault(); // Prevent default touch actions
-    const index = parseInt(tile.dataset.index);
-
-    // Logic for Tapping:
-    // 1. If tapping the LAST selected tile -> SUBMIT
-    if (state.selectedIndices.length > 0 &&
-        index === state.selectedIndices[state.selectedIndices.length - 1]) {
-        submitWord();
-        return;
-    }
-
-    // 2. If tapping a NEIGHBOR of the last tile -> APPEND
-    if (state.selectedIndices.length > 0 &&
-        isAdjacent(state.selectedIndices[state.selectedIndices.length - 1], index) &&
-        !state.selectedIndices.includes(index)) {
-
-        state.selectedIndices.push(index);
-        updateSelectionVisuals();
-        isDragging = true;
-        hasMoved = false; // Reset move flag for this new gesture
-        return;
-    }
-
-    // 3. Otherwise -> RESET and START NEW
-    isDragging = true;
-    hasMoved = false;
-    state.selectedIndices = [index];
-    updateSelectionVisuals();
-}
-
-function handleMove(e) {
-    if (!isDragging) return;
-    handleInput(e);
-}
-
-function handleEnd() {
-    if (!isDragging) return;
-    isDragging = false;
-
-    // If we dragged (moved across multiple tiles), submit on release.
-    // If we just tapped (hasMoved = false), keep the selection open.
-    if (hasMoved) {
-        submitWord();
-    }
-}
-
-function handleInput(e) {
-    e.preventDefault();
-
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-    const target = document.elementFromPoint(clientX, clientY);
-
-    if (target && target.classList.contains('tile')) {
-        const index = parseInt(target.dataset.index);
-
-        // Add if not already selected and adjacent
-        if (!state.selectedIndices.includes(index)) {
-            if (state.selectedIndices.length === 0 || isAdjacent(state.selectedIndices[state.selectedIndices.length - 1], index)) {
-                state.selectedIndices.push(index);
-                updateSelectionVisuals();
-                hasMoved = true; // Mark that we have moved/dragged
-            }
+    // ---------- Persistence ----------
+    function loadHighScore() {
+        try {
+            return parseInt(localStorage.getItem('wordRpgHighScore'), 10) || 0;
+        } catch (_) {
+            return 0; // localStorage disabled (private mode etc.)
         }
-        // Backtrack logic
-        else if (state.selectedIndices.length > 1 && index === state.selectedIndices[state.selectedIndices.length - 2]) {
-            state.selectedIndices.pop();
+    }
+    function saveHighScore(v) {
+        try { localStorage.setItem('wordRpgHighScore', String(v)); } catch (_) { /* ignore */ }
+    }
+
+    // ---------- Init ----------
+    function initGame() {
+        state = initialState();
+        generateGrid();
+        setEnemy(state.enemy);
+        updateUI();
+        updateSelectionVisuals();
+        els.uiOverlay.classList.add('hidden');
+        els.comboDisplay.classList.add('hidden');
+    }
+
+    function generateGrid() {
+        state.grid = L.generateGrid();
+        renderBoard();
+    }
+
+    function renderBoard() {
+        els.board.innerHTML = '';
+        state.grid.forEach(function (letter, index) {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'tile';
+            tile.textContent = letter;
+            tile.dataset.index = String(index);
+            tile.setAttribute('role', 'gridcell');
+            tile.setAttribute('aria-label', 'Letter ' + letter + ', position ' + (index + 1));
+            tile.setAttribute('aria-pressed', 'false');
+            els.board.appendChild(tile);
+        });
+    }
+
+    function setEnemy(enemy) {
+        state.enemy = enemy;
+        els.enemyEmoji.textContent = enemy.emoji;
+        els.enemyEmoji.style.color = enemy.color;
+        els.enemyName.textContent = enemy.name;
+        els.enemyName.style.color = enemy.color;
+        // Tint the legacy vector mask to match the enemy
+        els.enemyVisual.style.filter = 'drop-shadow(0 0 10px ' + enemy.color + ')';
+    }
+
+    // ---------- Input wiring (bound ONCE) ----------
+    let inputBound = false;
+    let isDragging = false;
+    let hasMoved = false;
+
+    function setupInput() {
+        if (inputBound) return; // BLOCKER fix: never double-bind
+        inputBound = true;
+
+        // Mouse
+        els.board.addEventListener('mousedown', handleStart);
+        document.addEventListener('mousemove', handleMove);
+        document.addEventListener('mouseup', handleEnd);
+
+        // Touch
+        els.board.addEventListener('touchstart', handleStart, { passive: false });
+        document.addEventListener('touchmove', handleMove, { passive: false });
+        document.addEventListener('touchend', handleEnd);
+
+        // Keyboard (accessibility) - delegated from the board
+        els.board.addEventListener('keydown', handleKeydown);
+
+        // Submit current word by clicking/activating the word display
+        els.currentWord.addEventListener('click', function () {
+            if (state.selectedIndices.length > 0) submitWord();
+        });
+
+        els.restartBtn.addEventListener('click', initGame);
+        els.startGameBtn.addEventListener('click', function () {
+            els.helpOverlay.classList.add('hidden');
+        });
+        els.reshuffleBtn.addEventListener('click', reshuffleBoard);
+    }
+
+    // ---------- Selection (shared by mouse/touch/keyboard) ----------
+    function selectTile(index) {
+        if (!state.isPlayerTurn || state.isGameOver) return;
+        const sel = state.selectedIndices;
+
+        // 1. Tap/activate the LAST selected tile -> submit
+        if (sel.length > 0 && index === sel[sel.length - 1]) {
+            submitWord();
+            return;
+        }
+        // 2. Append an adjacent, unused tile
+        if (sel.length > 0 && L.isAdjacent(sel[sel.length - 1], index) && sel.indexOf(index) === -1) {
+            sel.push(index);
+            updateSelectionVisuals();
+            return;
+        }
+        // 3. Otherwise start a fresh selection
+        state.selectedIndices = [index];
+        updateSelectionVisuals();
+    }
+
+    function undoLast() {
+        if (!state.isPlayerTurn || state.isGameOver) return;
+        if (state.selectedIndices.length === 0) return;
+        state.selectedIndices.pop();
+        updateSelectionVisuals();
+    }
+
+    function clearSelection() {
+        state.selectedIndices = [];
+        updateSelectionVisuals();
+    }
+
+    // ---------- Pointer handlers ----------
+    function handleStart(e) {
+        if (!state.isPlayerTurn || state.isGameOver) return;
+        const tile = e.target.closest('.tile');
+        if (!tile) return;
+        e.preventDefault();
+        isDragging = true;
+        hasMoved = false;
+        selectTile(parseInt(tile.dataset.index, 10));
+    }
+
+    function handleMove(e) {
+        if (!isDragging) return;
+        handleDrag(e);
+    }
+
+    function handleEnd() {
+        if (!isDragging) return;
+        isDragging = false;
+        if (hasMoved) submitWord(); // drag-release submits; a pure tap stays open
+    }
+
+    function handleDrag(e) {
+        e.preventDefault();
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const y = e.touches ? e.touches[0].clientY : e.clientY;
+        const target = document.elementFromPoint(x, y);
+        if (!target || !target.classList.contains('tile')) return;
+        const index = parseInt(target.dataset.index, 10);
+        const sel = state.selectedIndices;
+
+        if (sel.indexOf(index) === -1) {
+            // extend into an adjacent tile
+            if (sel.length === 0 || L.isAdjacent(sel[sel.length - 1], index)) {
+                sel.push(index);
+                updateSelectionVisuals();
+                hasMoved = true;
+            }
+        } else if (sel.length > 1 && index === sel[sel.length - 2]) {
+            // backtrack: drag back over the previous tile to undo
+            sel.pop();
             updateSelectionVisuals();
             hasMoved = true;
         }
     }
-}
 
-function isAdjacent(idx1, idx2) {
-    const x1 = idx1 % GRID_SIZE;
-    const y1 = Math.floor(idx1 / GRID_SIZE);
-    const x2 = idx2 % GRID_SIZE;
-    const y2 = Math.floor(idx2 / GRID_SIZE);
+    // ---------- Keyboard handler (accessibility) ----------
+    function handleKeydown(e) {
+        if (state.isGameOver) return;
+        const tile = e.target.closest('.tile');
+        if (!tile) return;
+        const index = parseInt(tile.dataset.index, 10);
 
-    return Math.abs(x1 - x2) <= 1 && Math.abs(y1 - y2) <= 1;
-}
+        switch (e.key) {
+            case 'Enter':
+            case ' ':
+                e.preventDefault();
+                selectTile(index);
+                break;
+            case 'Backspace':
+                e.preventDefault();
+                undoLast();
+                break;
+            case 'Escape':
+                clearSelection();
+                break;
+            case 'ArrowRight':
+            case 'ArrowLeft':
+            case 'ArrowUp':
+            case 'ArrowDown':
+                e.preventDefault();
+                moveFocus(index, e.key);
+                break;
+        }
+    }
 
-function updateSelectionVisuals() {
-    // Reset all tiles
-    const tiles = document.querySelectorAll('.tile');
-    tiles.forEach(t => {
-        t.classList.remove('selected', 'valid-word');
-    });
+    function moveFocus(fromIndex, key) {
+        let x = fromIndex % L.GRID_SIZE;
+        let y = Math.floor(fromIndex / L.GRID_SIZE);
+        if (key === 'ArrowRight') x = Math.min(L.GRID_SIZE - 1, x + 1);
+        if (key === 'ArrowLeft') x = Math.max(0, x - 1);
+        if (key === 'ArrowDown') y = Math.min(L.GRID_SIZE - 1, y + 1);
+        if (key === 'ArrowUp') y = Math.max(0, y - 1);
+        const next = els.board.children[y * L.GRID_SIZE + x];
+        if (next) next.focus();
+    }
 
-    // Highlight selected
-    state.selectedIndices.forEach(idx => {
-        tiles[idx].classList.add('selected');
-    });
+    // ---------- Reshuffle (fixed: actually costs a turn) ----------
+    function reshuffleBoard() {
+        if (!state.isPlayerTurn || state.isGameOver) return;
+        state.isPlayerTurn = false; // MAJOR fix: really consume the turn
+        state.combo = 0;
+        generateGrid();
+        clearSelection();
+        showToast('Board Reshuffled!', 'info');
+        setTimeout(enemyTurn, 500);
+    }
 
-    // Update word display
-    const currentWord = state.selectedIndices.map(idx => state.grid[idx]).join('');
-    els.currentWord.textContent = currentWord;
+    // ---------- Visuals ----------
+    function updateSelectionVisuals() {
+        const tiles = els.board.children;
+        for (let i = 0; i < tiles.length; i++) {
+            tiles[i].classList.remove('selected', 'valid-word');
+            tiles[i].setAttribute('aria-pressed', 'false');
+        }
+        state.selectedIndices.forEach(function (idx) {
+            const t = tiles[idx];
+            if (!t) return;
+            t.classList.add('selected');
+            t.setAttribute('aria-pressed', 'true');
+        });
 
-    // Check validity for visual feedback
-    if (isValidWord(currentWord)) {
-        state.selectedIndices.forEach(idx => {
-            tiles[idx].classList.add('valid-word');
+        const word = L.getWord(state.selectedIndices, state.grid);
+        els.currentWord.textContent = word;
+
+        if (word.length >= L.MIN_WORD_LENGTH && isValidWord(word)) {
+            state.selectedIndices.forEach(function (idx) {
+                if (tiles[idx]) tiles[idx].classList.add('valid-word');
+            });
+        }
+    }
+
+    function submitWord() {
+        const word = L.getWord(state.selectedIndices, state.grid);
+        if (state.selectedIndices.length === 0) return;
+
+        if (isValidWord(word)) {
+            const roll = L.calculateDamage(word, { combo: state.combo, level: state.level });
+            state.combo += 1;
+            state.bestCombo = Math.max(state.bestCombo, state.combo);
+            state.wordsMade += 1;
+            showEncouragement(L.encouragementForWord(word, roll.crit));
+            if (state.combo >= 2) flashCombo(state.combo);
+            playerAttack(roll.damage, roll.crit);
+            replaceUsedTiles();
+        } else {
+            state.combo = 0; // miss breaks the streak
+            shakeBoard();
+            const reason = word.length < L.MIN_WORD_LENGTH ? 'Too Short' : 'Unknown Word';
+            showToast(word + ': ' + reason, 'error');
+        }
+
+        clearSelection();
+        updateUI();
+    }
+
+    function replaceUsedTiles() {
+        state.selectedIndices.forEach(function (idx) {
+            state.grid[idx] = L.getRandomLetter();
+        });
+        renderBoard();
+    }
+
+    function shakeBoard() {
+        els.board.classList.add('shake');
+        setTimeout(function () { els.board.classList.remove('shake'); }, 400);
+    }
+
+    // ---------- Combat loop ----------
+    function playerAttack(damage, crit) {
+        state.isPlayerTurn = false;
+        animateDamage(damage, 'enemy', crit);
+        flashEnemy(crit ? 'crit' : 'hit');
+        state.enemyHP = L.clampHp(state.enemyHP - damage, state.maxEnemyHP);
+        state.score += damage;
+        updateUI();
+        if (state.enemyHP <= 0) {
+            setTimeout(handleEnemyDefeat, 500);
+        } else {
+            setTimeout(enemyTurn, 1000);
+        }
+    }
+
+    function enemyTurn() {
+        if (state.isGameOver) return;
+        const damage = L.enemyAttackDamage(state.level);
+
+        els.enemyVisual.classList.add('attack-anim');
+        els.enemyEmoji.classList.add('attack-anim');
+        setTimeout(function () {
+            els.enemyVisual.classList.remove('attack-anim');
+            els.enemyEmoji.classList.remove('attack-anim');
+        }, 300);
+
+        setTimeout(function () {
+            if (state.isGameOver) return;
+            animateDamage(damage, 'player');
+            flashScreen();
+            state.playerHP = L.clampHp(state.playerHP - damage, state.maxPlayerHP);
+            updateUI();
+            if (state.playerHP <= 0) {
+                handleGameOver();
+            } else {
+                state.isPlayerTurn = true;
+            }
+        }, 300);
+    }
+
+    function handleEnemyDefeat() {
+        state.level += 1;
+        state.maxEnemyHP = L.enemyMaxHpForLevel(state.level);
+        state.enemyHP = state.maxEnemyHP;
+        state.maxPlayerHP = L.playerMaxHpForLevel(state.level); // player grows stronger
+        const heal = L.healOnVictory(state.level);
+        state.playerHP = L.clampHp(state.playerHP + heal, state.maxPlayerHP);
+
+        const next = L.enemyForLevel(state.level);
+        setEnemy(next);
+        levelUpFlash();
+        generateGrid(); // fresh board for the new foe
+        clearSelection();
+        showToast('LEVEL ' + state.level + '! ' + next.emoji + ' ' + next.name + ' appears!', 'info');
+        animateDamage(heal, 'heal');
+        updateUI();
+        state.isPlayerTurn = true;
+    }
+
+    function handleGameOver() {
+        state.isGameOver = true;
+        if (state.score > state.highScore) {
+            state.highScore = state.score;
+            saveHighScore(state.highScore);
+        }
+        els.modalTitle.textContent = 'GAME OVER';
+        els.modalMessage.innerHTML =
+            'Score: <b>' + state.score + '</b><br>' +
+            'Best: <b>' + state.highScore + '</b><br>' +
+            'Top Combo: x' + state.bestCombo + '<br>' +
+            '<span class="modal-flavour">' + L.gameOverLine() + '</span>';
+        els.uiOverlay.classList.remove('hidden');
+    }
+
+    // ---------- UI updates ----------
+    function updateUI() {
+        const playerPct = (state.playerHP / state.maxPlayerHP) * 100;
+        const enemyPct = (state.enemyHP / state.maxEnemyHP) * 100;
+        els.playerHpBar.style.width = playerPct + '%';
+        els.enemyHpBar.style.width = enemyPct + '%';
+        els.playerHpText.textContent = state.playerHP + '/' + state.maxPlayerHP;
+        els.enemyHpText.textContent = state.enemyHP + '/' + state.maxEnemyHP;
+        els.levelDisplay.textContent = state.level;
+        els.scoreDisplay.textContent = state.score;
+        els.bestDisplay.textContent = state.highScore;
+        els.arena.setAttribute('aria-label',
+            'Level ' + state.level + ', your health ' + state.playerHP + ' of ' + state.maxPlayerHP +
+            ', enemy ' + state.enemy.name + ' health ' + state.enemyHP + ' of ' + state.maxEnemyHP +
+            ', score ' + state.score);
+
+        if (state.combo >= 2) {
+            els.comboDisplay.textContent = '🔥 COMBO x' + state.combo;
+            els.comboDisplay.classList.remove('hidden');
+        } else {
+            els.comboDisplay.classList.add('hidden');
+        }
+    }
+
+    // ---------- Animations & feedback ----------
+    function animateDamage(amount, target, crit) {
+        const el = document.createElement('div');
+        el.className = 'damage-number' + (crit ? ' crit' : '');
+        if (target === 'heal') {
+            el.textContent = '+' + amount;
+            el.style.color = '#00ff66';
+            el.style.left = '20%';
+        } else if (target === 'enemy') {
+            el.textContent = (crit ? '💥 ' : '') + '-' + amount;
+            el.style.color = crit ? '#ffe600' : '#ff3333';
+            el.style.left = '58%';
+        } else { // player
+            el.textContent = '-' + amount;
+            el.style.color = '#ff3333';
+            el.style.left = '20%';
+        }
+        el.style.top = '25%';
+        els.damageOverlay.appendChild(el);
+        setTimeout(function () { el.remove(); }, 1000);
+    }
+
+    function flashEnemy(kind) {
+        els.enemyVisual.classList.add(kind === 'crit' ? 'crit-anim' : 'damage-anim');
+        els.enemyEmoji.classList.add(kind === 'crit' ? 'crit-anim' : 'damage-anim');
+        const cls = kind === 'crit' ? 'crit-anim' : 'damage-anim';
+        setTimeout(function () {
+            els.enemyVisual.classList.remove(cls);
+            els.enemyEmoji.classList.remove(cls);
+        }, kind === 'crit' ? 500 : 300);
+    }
+
+    function flashScreen() {
+        if (!els.flashLayer) return;
+        els.flashLayer.classList.add('hit-flash');
+        setTimeout(function () { els.flashLayer.classList.remove('hit-flash'); }, 200);
+    }
+
+    function levelUpFlash() {
+        if (!els.flashLayer) return;
+        els.flashLayer.classList.add('level-flash');
+        setTimeout(function () { els.flashLayer.classList.remove('level-flash'); }, 500);
+    }
+
+    // Single-slot toast: replaces any existing toast so they never overlap.
+    function showToast(msg, type) {
+        const existing = document.querySelector('.toast');
+        if (existing) existing.remove();
+        const toast = document.createElement('div');
+        toast.className = 'toast ' + (type || 'info');
+        toast.setAttribute('role', 'status');
+        toast.textContent = msg;
+        document.body.appendChild(toast);
+        setTimeout(function () { toast.remove(); }, 2000);
+    }
+
+    function showEncouragement(text) {
+        if (!els.damageOverlay) return;
+        const el = document.createElement('div');
+        el.className = 'encouragement';
+        el.textContent = text;
+        els.damageOverlay.appendChild(el);
+        setTimeout(function () { el.remove(); }, 900);
+    }
+
+    function flashCombo(combo) {
+        showToast('🔥 ' + L.comboLine(combo) + ' (+' + Math.round((L.comboMultiplier(combo) - 1) * 100) + '%)', 'combo');
+    }
+
+    // ---------- Test hooks (lets E2E tests drive deterministic scenarios) ----------
+    window.WordBattler = {
+        get state() { return state; },
+        L: L,
+        isValidWord: isValidWord,
+        submitWord: submitWord,
+        selectTile: selectTile,
+        undoLast: undoLast,
+        clearSelection: clearSelection,
+        enemyTurn: enemyTurn,
+        generateGrid: generateGrid,
+        renderBoard: renderBoard,
+        updateUI: updateUI,
+        forceBoard: function (letters) {
+            state.grid = letters.toUpperCase().split('');
+            while (state.grid.length < L.TOTAL_TILES) state.grid.push(L.getRandomLetter());
+            state.grid = state.grid.slice(0, L.TOTAL_TILES);
+            renderBoard();
+            clearSelection();
+        },
+        forcePlayerHp: function (n) { state.playerHP = n; state.maxPlayerHP = Math.max(state.maxPlayerHP, n); updateUI(); },
+        forceEnemyHp: function (n) { state.enemyHP = n; updateUI(); },
+        setPlayerTurn: function (b) { state.isPlayerTurn = !!b; },
+        initGame: initGame
+    };
+
+    // ---------- Boot ----------
+    setupInput();   // bound exactly once
+    initGame();     // initial state + first board
+
+    // Service worker registration (moved out of inline script for strict CSP).
+    if ('serviceWorker' in navigator &&
+        (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js')
+                .then(function () { console.log('SW registered'); })
+                .catch(function (err) { console.log('SW registration failed', err); });
         });
     }
-}
-
-// --- Game Logic ---
-function isValidWord(word) {
-    return word.length >= MIN_WORD_LENGTH && dictionary.includes(word);
-}
-
-function submitWord() {
-    const word = state.selectedIndices.map(idx => state.grid[idx]).join('');
-
-    if (isValidWord(word)) {
-        // Valid Attack
-        const damage = calculateDamage(word);
-        playerAttack(damage);
-        replaceUsedTiles();
-    } else {
-        // Invalid
-        if (state.selectedIndices.length > 0) {
-            shakeBoard();
-            let reason = "Unknown Word";
-            if (word.length < MIN_WORD_LENGTH) reason = "Too Short";
-            showToast(`${word}: ${reason}`);
-            console.log(`Invalid word attempt: ${word} (Reason: ${reason})`);
-        }
-    }
-
-    // Reset Selection
-    state.selectedIndices = [];
-    updateSelectionVisuals();
-    els.currentWord.textContent = '';
-}
-
-function showToast(msg) {
-    const toast = document.createElement('div');
-    toast.className = 'toast';
-    toast.textContent = msg;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 2000);
-}
-
-function calculateDamage(word) {
-    // Base damage = length * 10. Bonus for long words.
-    let damage = word.length * 10;
-    if (word.length >= 5) damage += 10;
-    if (word.length >= 6) damage += 20;
-    return damage;
-}
-
-function replaceUsedTiles() {
-    state.selectedIndices.forEach(idx => {
-        state.grid[idx] = getRandomLetter();
-    });
-    renderBoard();
-}
-
-function shakeBoard() {
-    els.board.classList.add('shake');
-    setTimeout(() => els.board.classList.remove('shake'), 400);
-}
-
-// --- Combat Loop ---
-function playerAttack(damage) {
-    state.isPlayerTurn = false;
-
-    // Visuals
-    animateDamage(damage, 'enemy');
-    els.enemyVisual.classList.add('damage-anim');
-    setTimeout(() => els.enemyVisual.classList.remove('damage-anim'), 300);
-
-    // Logic
-    state.enemyHP = Math.max(0, state.enemyHP - damage);
-    state.score += damage;
-    updateUI();
-
-    if (state.enemyHP <= 0) {
-        handleEnemyDefeat();
-    } else {
-        // Enemy Turn after delay
-        setTimeout(enemyTurn, 1000);
-    }
-}
-
-function enemyTurn() {
-    if (state.isGameOver) return;
-
-    // Enemy Attack Logic
-    const damage = Math.floor(5 + (state.level * 2) + (Math.random() * 5));
-
-    // Visuals
-    els.enemyVisual.classList.add('attack-anim');
-    setTimeout(() => els.enemyVisual.classList.remove('attack-anim'), 300);
-
-    setTimeout(() => {
-        animateDamage(damage, 'player');
-        state.playerHP = Math.max(0, state.playerHP - damage);
-        updateUI();
-
-        if (state.playerHP <= 0) {
-            handleGameOver();
-        } else {
-            state.isPlayerTurn = true;
-        }
-    }, 300);
-}
-
-function handleEnemyDefeat() {
-    state.level++;
-    state.maxEnemyHP = Math.floor(state.maxEnemyHP * 1.2);
-    state.enemyHP = state.maxEnemyHP;
-
-    // Heal Player slightly
-    const heal = 20;
-    state.playerHP = Math.min(state.maxPlayerHP, state.playerHP + heal);
-    animateDamage(heal, 'heal'); // Green number for heal
-
-    updateUI();
-    state.isPlayerTurn = true;
-}
-
-function handleGameOver() {
-    state.isGameOver = true;
-    if (state.score > state.highScore) {
-        state.highScore = state.score;
-        localStorage.setItem('wordRpgHighScore', state.highScore);
-    }
-
-    els.modalTitle.textContent = "GAME OVER";
-    els.modalMessage.innerHTML = `Score: ${state.score}<br>High Score: ${state.highScore}`;
-    els.uiOverlay.classList.remove('hidden');
-}
-
-// --- UI Updates ---
-function updateUI() {
-    // HP Bars
-    const playerPct = (state.playerHP / state.maxPlayerHP) * 100;
-    const enemyPct = (state.enemyHP / state.maxEnemyHP) * 100;
-
-    els.playerHpBar.style.width = `${playerPct}%`;
-    els.enemyHpBar.style.width = `${enemyPct}%`;
-
-    els.playerHpText.textContent = `${state.playerHP}/${state.maxPlayerHP}`;
-    els.enemyHpText.textContent = `${state.enemyHP}/${state.maxEnemyHP}`;
-
-    // Stats
-    els.levelDisplay.textContent = state.level;
-    els.scoreDisplay.textContent = state.score;
-}
-
-function animateDamage(amount, target) {
-    const el = document.createElement('div');
-    el.classList.add('damage-number');
-
-    if (target === 'heal') {
-        el.textContent = `+${amount}`;
-        el.style.color = '#00ff66';
-        el.style.left = '20%';
-        el.style.top = '20%';
-    } else if (target === 'enemy') {
-        el.textContent = `-${amount}`;
-        el.style.color = '#ff3333';
-        el.style.left = '60%'; // Near enemy
-        el.style.top = '20%';
-    } else {
-        el.textContent = `-${amount}`;
-        el.style.color = '#ff3333';
-        el.style.left = '20%'; // Near player
-        el.style.top = '20%';
-    }
-
-    els.damageOverlay.appendChild(el);
-    setTimeout(() => el.remove(), 1000);
-}
-
-// Start
-initGame();
+})();

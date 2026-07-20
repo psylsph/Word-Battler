@@ -514,7 +514,7 @@
     }
 
     // ---------- Leaderboard UI ----------
-    async function openLeaderboard(optScores) {
+    async function openLeaderboard(optScores, highlightName) {
         els.leaderboardOverlay.classList.remove('hidden');
         els.leaderboardList.textContent = '';
         const loading = document.createElement('li');
@@ -525,7 +525,7 @@
         let scores = optScores;
         try {
             if (!scores && window.Leaderboard) scores = await window.Leaderboard.fetchTop();
-            renderLeaderboard(scores);
+            renderLeaderboard(scores, highlightName);
         } catch (e) {
             renderLeaderboard(null); // shows "unavailable"
         }
@@ -535,7 +535,7 @@
         els.leaderboardOverlay.classList.add('hidden');
     }
 
-    function renderLeaderboard(scores) {
+    function renderLeaderboard(scores, highlightName) {
         els.leaderboardList.textContent = '';
         const arr = Array.isArray(scores) ? scores.slice(0, 20) : [];
         if (!arr.length) {
@@ -547,9 +547,11 @@
             els.leaderboardList.appendChild(li);
             return;
         }
+        const hl = highlightName ? highlightName.toUpperCase() : null;
         arr.forEach(function (s, i) {
             const li = document.createElement('li');
-            li.className = 'lb-row' + (i === 0 ? ' lb-first' : '');
+            const mine = hl && s.name.toUpperCase() === hl;
+            li.className = 'lb-row' + (i === 0 ? ' lb-first' : '') + (mine ? ' lb-mine' : '');
             const rank = document.createElement('span');
             rank.className = 'lb-rank';
             rank.textContent = '#' + (i + 1);
@@ -582,10 +584,11 @@
             toggleSubmitRow();
             showToast('Score submitted! 🏆', 'combo');
             const scores = (data && data.scores) ? data.scores : null;
+            const myName = window.Leaderboard.sanitizeName(name) || null;
             if (!els.leaderboardOverlay.classList.contains('hidden')) {
-                renderLeaderboard(scores);
+                renderLeaderboard(scores, myName);
             } else {
-                openLeaderboard(scores);
+                openLeaderboard(scores, myName);
             }
             saveState();
         } catch (e) {

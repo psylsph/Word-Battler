@@ -588,6 +588,15 @@ button:hover {
     background: linear-gradient(90deg, rgba(255, 230, 0, 0.15), transparent);
     border-color: var(--accent-color);
 }
+.lb-row.lb-mine {
+    box-shadow: inset 0 0 0 2px #00ff9d;
+    background: rgba(0, 255, 157, 0.16);
+    animation: lb-mine-flash 1.1s ease;
+}
+@keyframes lb-mine-flash {
+    0% { background: rgba(0, 255, 157, 0.5); }
+    100% { background: rgba(0, 255, 157, 0.16); }
+}
 .lb-rank { color: var(--accent-color); font-weight: bold; }
 .lb-name { color: var(--primary-color); font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-score { color: var(--text-color); font-size: 0.85rem; white-space: nowrap; }

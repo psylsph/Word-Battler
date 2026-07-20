@@ -25,7 +25,7 @@
     }
 
     async function fetchTop() {
-        var res = await fetch(API, { method: 'GET' });
+        var res = await fetch(API, { method: 'GET', cache: 'no-store' });
         if (!res.ok) throw new Error('Leaderboard HTTP ' + res.status);
         var data = await res.json();
         return Array.isArray(data.scores) ? data.scores : [];

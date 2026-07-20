@@ -204,6 +204,8 @@ describe('Word Battler RPG — persistence & leaderboard', () => {
         await expect(page.locator('#leaderboard-overlay')).toBeVisible();
         await expect(page.locator('#leaderboard-list')).toContainText('STU');
         await expect(page.locator('#leaderboard-list')).toContainText('424');
+        // the just-submitted row is highlighted so it's obviously present
+        await expect(page.locator('.lb-mine')).toContainText('STU');
 
         // submitting again is blocked (one submission per game)
         await expect(page.locator('#submit-score-row')).toHaveClass(/hidden/);

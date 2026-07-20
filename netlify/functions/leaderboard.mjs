@@ -25,9 +25,21 @@ const SCORES_KEY = 'scores';
 let _storeFactory = null;
 export function _setStoreFactory(fn) { _storeFactory = fn; }
 
-function store() {
+function store(opts) {
     if (_storeFactory) return _storeFactory();
-    return netlifyGetStore(STORE_NAME);
+    return netlifyGetStore(STORE_NAME, opts);
+}
+
+// Strong-consistency read so a GET right after a POST reflects the write.
+// (Netlify Blobs defaults to 'eventual', which can serve a stale replica for a
+// few seconds after a write — so a freshly submitted score could be missing.)
+// Falls back to eventual if the runtime has no uncachedEdgeURL (strong throws).
+async function readKey(key) {
+    try {
+        return await store({ consistency: 'strong' }).get(key);
+    } catch (e) {
+        return await store().get(key);
+    }
 }
 
 function json(data, status = 200) {
@@ -51,14 +63,13 @@ function safeParse(raw) {
 
 export default async function handler(req) {
     const method = (req.method || 'GET').toUpperCase();
-    const s = store();
 
     if (method === 'OPTIONS') {
         return new Response(null, { status: 204 });
     }
 
     if (method === 'GET') {
-        const raw = await s.get(SCORES_KEY);
+        const raw = await readKey(SCORES_KEY);
         return json({ scores: logic.topN(safeParse(raw)) });
     }
 
@@ -72,9 +83,9 @@ export default async function handler(req) {
         const entry = logic.normalizeEntry(body);
         if (!entry) return json({ error: 'Invalid score entry' }, 400);
 
-        const raw = await s.get(SCORES_KEY);
+        const raw = await readKey(SCORES_KEY);
         const merged = logic.mergeLeaderboard(safeParse(raw), entry);
-        await s.set(SCORES_KEY, JSON.stringify(merged));
+        await store().set(SCORES_KEY, JSON.stringify(merged));
         return json({ ok: true, scores: logic.topN(merged) });
     }
 

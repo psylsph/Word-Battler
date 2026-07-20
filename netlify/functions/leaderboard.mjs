@@ -1,14 +1,19 @@
 /*!
- * Word Battler leaderboard API (Netlify Function, v2 / web Request+Response).
+ * Word Battler leaderboard API — Netlify Function (Functions 2.0).
+ *
  *   GET  /api/leaderboard   -> { scores: [ {name, score, level, date}, ...top 20 ] }
- *   POST /api/leaderboard   -> body { name, score, level } -> { ok, scores: [...top 20] }
+ *   POST /api/leaderboard   -> body { name, score, level } -> { ok, scores: [...] }
  *
- * Scores are stored in a single Netlify Blob ("scores") as a JSON array.
- * The pure validation/merge rules live in ./_lib/leaderboardLogic.js and are
- * unit-tested in tests/leaderboard.test.js; this handler is exercised end-to-end
- * in tests/leaderboard-function.test.js via the _setStoreFactory() test seam.
+ * IMPORTANT: This must be a genuine Functions 2.0 handler (a single DEFAULT
+ * export using web Request/Response). If a NAMED `handler` export is also
+ * present, Netlify treats the function as v1 / Lambda-compatibility mode, which
+ * does NOT auto-inject the Netlify Blobs credentials -> MissingBlobsEnvironmentError.
+ * In v2 the runtime injects NETLIFY_BLOBS_CONTEXT so plain getStore() works.
  *
- * `.mjs` so it is unambiguously ESM for both Netlify and Node test imports.
+ * Scores are stored in one Netlify Blob ("scores") as a JSON array. The pure
+ * validation/merge rules live in ./_lib/leaderboardLogic.js (unit-tested); this
+ * handler is exercised end-to-end in tests/leaderboard-function.test.js via the
+ * _setStoreFactory() test seam.
  */
 import { getStore as netlifyGetStore } from '@netlify/blobs';
 import logic from './_lib/leaderboardLogic.js';
@@ -19,6 +24,7 @@ const SCORES_KEY = 'scores';
 // Test seam: inject an in-memory store factory. Defaults to the Netlify blob store.
 let _storeFactory = null;
 export function _setStoreFactory(fn) { _storeFactory = fn; }
+
 function store() {
     if (_storeFactory) return _storeFactory();
     return netlifyGetStore(STORE_NAME);
@@ -43,7 +49,7 @@ function safeParse(raw) {
     }
 }
 
-async function handler(req) {
+export default async function handler(req) {
     const method = (req.method || 'GET').toUpperCase();
     const s = store();
 
@@ -74,6 +80,3 @@ async function handler(req) {
 
     return json({ error: 'Method not allowed' }, 405);
 }
-
-export default handler;
-export { handler };

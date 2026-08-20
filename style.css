@@ -32,7 +32,9 @@ body {
     font-family: var(--font-main);
     overflow: hidden;
     height: 100vh;
+    height: 100dvh; /* dynamic viewport: tracks iOS/Android browser chrome */
     width: 100vw;
+    width: 100dvw;
 }
 
 #game-container {
@@ -72,6 +74,7 @@ body {
 /* ARENA (Top Half) */
 #arena {
     flex: 1;
+    min-height: 0; /* allow shrinking below content size on short screens */
     display: flex;
     flex-direction: column;
     padding: 10px;
@@ -114,6 +117,7 @@ body {
 
 .battle-stage {
     flex: 1;
+    min-height: 0; /* shrink with the arena instead of forcing overflow */
     display: flex;
     justify-content: center;
     align-items: center;
@@ -126,18 +130,20 @@ body {
     align-items: center;
     animation: float 3s ease-in-out infinite;
     text-align: center;
+    min-height: 0;
+    max-height: 100%;
 }
 
 #enemy-emoji {
-    font-size: 4rem;
+    font-size: clamp(2rem, 9dvh, 4rem);
     line-height: 1;
     filter: drop-shadow(0 0 12px currentColor);
     transition: transform 0.1s;
 }
 
 #enemy-visual {
-    width: 120px;
-    height: 90px;
+    width: clamp(72px, 18dvw, 120px);
+    height: clamp(54px, 13dvh, 90px);
     margin-top: -10px;
     background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 20 L80 40 L80 80 L20 80 L20 40 Z" fill="none" stroke="%23ff0055" stroke-width="2"/><circle cx="35" cy="50" r="5" fill="%23ff0055"/><circle cx="65" cy="50" r="5" fill="%23ff0055"/><path d="M30 70 Q50 80 70 70" stroke="%23ff0055" fill="none" stroke-width="2"/></svg>') no-repeat center;
     background-size: contain;
@@ -193,9 +199,11 @@ body {
     to   { transform: translateX(-50%) scale(1.08); }
 }
 
-/* BOARD (Bottom Half) */
+/* BOARD (Bottom Half) — sized relative to the flexible container, not the
+   raw viewport, so it can shrink when screen height is limited. */
 #board-container {
-    height: 50vh;
+    height: 50%;
+    min-height: 0;
     background: #111;
     display: flex;
     flex-direction: column;
@@ -214,7 +222,7 @@ body {
 
 .word-btn {
     flex: 1;
-    height: 44px;
+    height: clamp(34px, 6dvh, 44px);
     min-width: 0;
     display: flex;
     justify-content: center;
@@ -232,11 +240,15 @@ body {
 
 #board {
     flex: 1;
+    min-height: 0; /* let grid tracks shrink to the space actually available */
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(4, 1fr);
+    /* Auto rows (not template rows): explicit repeat(4, 1fr) tracks collapse
+       tiles to ~2px when the board gets very short (landscape phones). */
+    grid-auto-rows: minmax(0, 1fr);
     gap: 8px;
     padding: 5px;
+    container-type: size; /* tile font scales with the board itself */
 }
 
 .tile {
@@ -246,7 +258,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    font-size: 2rem;
+    font-size: clamp(0.7rem, 13cqh, 2rem);
     font-weight: bold;
     color: #888;
     cursor: pointer;

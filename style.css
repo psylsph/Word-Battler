@@ -312,18 +312,25 @@ body {
 .modal {
     background: #1a1a2e;
     border: 2px solid var(--secondary-color);
-    padding: 30px;
+    padding: clamp(12px, 3dvh, 30px);
     text-align: center;
     border-radius: 8px;
     box-shadow: 0 0 20px var(--secondary-color);
     animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     max-width: 90%;
+    /* Never exceed the dynamic viewport — start screen must fit like the game */
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
+
+.modal > * { min-height: 0; }
 
 #modal-title {
     color: var(--secondary-color);
     margin-top: 0;
-    font-size: 2rem;
+    font-size: clamp(1.4rem, 5dvh, 2rem);
     text-shadow: 0 0 10px var(--secondary-color);
 }
 
@@ -342,11 +349,11 @@ button {
     background: transparent;
     border: 2px solid var(--primary-color);
     color: var(--primary-color);
-    padding: 10px 20px;
-    font-size: 1.2rem;
+    padding: clamp(6px, 1.6dvh, 10px) clamp(10px, 3dvw, 20px);
+    font-size: clamp(0.9rem, 2.6dvh, 1.2rem);
     font-family: var(--font-main);
     cursor: pointer;
-    margin-top: 20px;
+    margin-top: clamp(8px, 2dvh, 20px);
     transition: background 0.2s, color 0.2s, box-shadow 0.2s;
 }
 
@@ -519,13 +526,18 @@ button:hover {
 
 .help-list {
     text-align: left;
-    margin: 20px 0;
+    margin: clamp(8px, 2dvh, 20px) 0;
     padding-left: 20px;
-    line-height: 1.6;
+    line-height: 1.5;
+    font-size: clamp(0.8rem, 2.2dvh, 1rem);
+    /* If the list can't fit even scaled, it scrolls inside the modal —
+       the modal itself always stays within the viewport. */
+    overflow-y: auto;
+    min-height: 0;
 }
 
 .help-list li {
-    margin-bottom: 10px;
+    margin-bottom: clamp(4px, 1.2dvh, 10px);
 }
 
 /* Reshuffle button */

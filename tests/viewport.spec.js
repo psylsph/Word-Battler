@@ -47,4 +47,30 @@ for (const c of CASES) {
         // 3. Arena (top half) not squeezed out of existence
         expect(m.board.h).toBeGreaterThanOrEqual(90);
     });
+
+    test(`start screen (help modal) fits viewport: ${c.name}`, async ({ page }) => {
+        await page.setViewportSize({ width: c.width, height: c.height });
+        await page.goto('/');
+        await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
+        await page.reload();
+        // Help overlay is shown on first load; modal must fit entirely
+        await expect(page.locator('#help-overlay .modal')).toBeVisible();
+        await page.waitForTimeout(450); // let the popIn animation finish
+
+        const m = await page.evaluate(() => {
+            const modal = document.querySelector('#help-overlay .modal').getBoundingClientRect();
+            const btn = document.querySelector('#start-game-btn').getBoundingClientRect();
+            return {
+                innerH: window.innerHeight,
+                modalTop: modal.top, modalBottom: modal.bottom,
+                btnTop: btn.top, btnBottom: btn.bottom, btnH: btn.height,
+            };
+        });
+
+        expect(m.modalTop).toBeGreaterThanOrEqual(0);
+        expect(m.modalBottom).toBeLessThanOrEqual(m.innerH + 1);
+        // START button fully visible and tappable
+        expect(m.btnBottom).toBeLessThanOrEqual(m.innerH + 1);
+        expect(m.btnH).toBeGreaterThan(20);
+    });
 }
